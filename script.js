@@ -10,6 +10,11 @@ const navLinks = document.querySelectorAll('.nav-link');
 const pages = document.querySelectorAll('.page');
 
 function switchPage(targetPage, updateHistory = true) {
+  // Unknown page names (e.g. a mistyped ?page=) fall back to About instead of a blank page
+  if (!document.getElementById(`page-${targetPage}`)) {
+    targetPage = 'about';
+  }
+
   navLinks.forEach(link => {
     link.classList.toggle('active', link.dataset.page === targetPage);
   });
@@ -207,23 +212,23 @@ function parseInlineMarkdown(text) {
   let cleanText = escapeHtml(text);
   const placeholders = [];
 
+  // Placeholder tokens use NUL delimiters and digits only, so the bold/italic
+  // rules below (which match * and _) can never match inside them.
+  const addPlaceholder = (html) => {
+    placeholders.push(html);
+    return `\u0000${placeholders.length - 1}\u0000`;
+  };
+
   // 1. Inline code (`code`)
-  cleanText = cleanText.replace(/`(.*?)`/g, (match, p1) => {
-    placeholders.push(`<code>${p1}</code>`);
-    return `@@PH_${placeholders.length - 1}@@`;
-  });
+  cleanText = cleanText.replace(/`(.*?)`/g, (match, p1) => addPlaceholder(`<code>${p1}</code>`));
 
   // 2. Images (![alt](url))
-  cleanText = cleanText.replace(/!\[(.*?)\]\((.*?)\)/g, (match, p1, p2) => {
-    placeholders.push(`<img src="${p2}" alt="${p1}" loading="lazy" />`);
-    return `@@PH_${placeholders.length - 1}@@`;
-  });
+  cleanText = cleanText.replace(/!\[(.*?)\]\((.*?)\)/g, (match, p1, p2) =>
+    addPlaceholder(`<img src="${p2}" alt="${p1}" loading="lazy" />`));
 
   // 3. Links ([text](url))
-  cleanText = cleanText.replace(/\[(.*?)\]\((.*?)\)/g, (match, p1, p2) => {
-    placeholders.push(`<a href="${p2}" target="_blank" rel="noopener">${p1}</a>`);
-    return `@@PH_${placeholders.length - 1}@@`;
-  });
+  cleanText = cleanText.replace(/\[(.*?)\]\((.*?)\)/g, (match, p1, p2) =>
+    addPlaceholder(`<a href="${p2}" target="_blank" rel="noopener">${p1}</a>`));
 
   // 4. Bold (**text**)
   cleanText = cleanText.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
@@ -232,12 +237,10 @@ function parseInlineMarkdown(text) {
   cleanText = cleanText.replace(/\*(.*?)\*/g, '<em>$1</em>');
   cleanText = cleanText.replace(/_(.*?)_/g, '<em>$1</em>');
 
-  // Restore placeholders
-  for (let i = 0; i < placeholders.length; i++) {
-    cleanText = cleanText.replace(`@@PH_${i}@@`, placeholders[i]);
-  }
+  // Restore placeholders (recursively, since link text may contain inline code)
+  const restore = (str) => str.replace(/\u0000(\d+)\u0000/g, (match, i) => restore(placeholders[i]));
 
-  return cleanText;
+  return restore(cleanText);
 }
 
 function parseMarkdownToHTML(md) {
@@ -359,7 +362,16 @@ function parseMarkdownToHTML(md) {
       flushTable();
     }
 
-    // 4. Headers
+    // 4. Horizontal rule (---, ***, ___, optionally space-separated)
+    if (/^ {0,3}([-*_])( *\1){2,} *$/.test(line)) {
+      flushList();
+      flushTable();
+      flushParagraph();
+      html += '<hr />';
+      continue;
+    }
+
+    // 5. Headers
     if (line.trim().startsWith('#')) {
       flushList();
       flushTable();

@@ -1109,6 +1109,13 @@ a.achievement-title:hover {
   opacity: 0;
 }
 
+/* Horizontal rules (--- in Markdown) */
+.blog-detail-body-text hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 2rem 0;
+}
+
 /* Inline Code */
 code {
   font-family: var(--font-mono);
